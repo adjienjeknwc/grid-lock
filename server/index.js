@@ -5,14 +5,14 @@ const http = require('http');
 const { Server } = require('socket.io');
 
 const app = express();
-app.use(cors({ origin: "*" })); // Allows Vercel to connect
+app.use(cors({ origin: "*" }));
 app.use(express.json());
 
 const server = http.createServer(app);
 const io = new Server(server, {
     path: "/socket.io/",
     cors: { origin: "*" },
-    transports: ['websocket'] 
+    transports: ['websocket']
 });
 
 mongoose.connect("mongodb+srv://admin:password1234@admin.qv5es5r.mongodb.net/?appName=admin");
@@ -27,8 +27,12 @@ app.get('/api/stations', async (req, res) => {
     res.json(data);
 });
 
+app.get('/api/auto-locate', (req, res) => {
+    res.json({ city: "Dahmi Kalan", location: { lat: 26.9124, lng: 75.7873 } });
+});
+
 io.on("connection", (socket) => {
     socket.on("sim_update", (data) => io.emit("live_analytics", data));
 });
 
-server.listen(process.env.PORT || 3001);
+server.listen(process.env.PORT || 3001, () => console.log("Server Live"));
