@@ -5,17 +5,31 @@ const { Server } = require('socket.io');
 const http = require('http');
 
 const app = express();
-app.use(cors());
+
+// 1. STRENGTHENED CORS
+app.use(cors({
+    origin: "https://grid-lock-ev-platform.vercel.app",
+    methods: ["GET", "POST"],
+    credentials: true
+}));
 app.use(express.json());
 
 const server = http.createServer(app);
+
+// 2. FIXED SOCKET.IO CONFIG
 const io = new Server(server, {
     path: "/socket.io/",
-    cors: { origin: "*" }
+    cors: {
+        origin: "https://grid-lock-ev-platform.vercel.app",
+        methods: ["GET", "POST"],
+        credentials: true
+    },
+    transports: ['websocket'], // STOPS THE 404 POLLING ERROR
+    allowEIO3: true
 });
 
 const MONGO_URI = "mongodb+srv://admin:password1234@admin.qv5es5r.mongodb.net/?appName=admin";
-mongoose.connect(MONGO_URI);
+mongoose.connect(MONGO_URI).then(() => console.log("✅ DB Connected"));
 
 const Station = mongoose.model('Station', new mongoose.Schema({
     name: String,
@@ -25,16 +39,14 @@ const Station = mongoose.model('Station', new mongoose.Schema({
     predictedTemp: Number
 }));
 
-// This matches your screenshot (The Root)
-app.get('/', async (req, res) => {
-    const stations = await Station.find();
-    res.json(stations);
-});
-
-// This matches the Frontend call
+// 3. SECURE API ROUTES
 app.get('/api/stations', async (req, res) => {
-    const stations = await Station.find();
-    res.json(stations);
+    try {
+        const stations = await Station.find();
+        res.status(200).json(stations);
+    } catch (err) {
+        res.status(500).json({ error: "Database error" });
+    }
 });
 
 app.get('/api/auto-locate', (req, res) => {
@@ -42,9 +54,11 @@ app.get('/api/auto-locate', (req, res) => {
 });
 
 io.on("connection", (socket) => {
+    console.log("User Connected:", socket.id);
     socket.on("sim_update", async (data) => {
         io.emit("live_analytics", data);
     });
 });
 
-server.listen(process.env.PORT || 3001);
+const PORT = process.env.PORT || 3001;
+server.listen(PORT, () => console.log(`🚀 Server on ${PORT}`));
