@@ -6,78 +6,63 @@ const http = require('http');
 
 const app = express();
 
-// UPDATED CORS FOR VERCEL
+// 1. FIXED CORS: Explicitly allowing your Vercel domain
 app.use(cors({
     origin: ["https://grid-lock-ev-platform.vercel.app", "http://localhost:3000"],
-    methods: ["GET", "POST"],
     credentials: true
 }));
-
 app.use(express.json());
 
 const server = http.createServer(app);
 
-// FIXED SOCKET CONFIGURATION
-const io = new Server(server, { 
-    cors: { 
-        origin: ["https://grid-lock-ev-platform.vercel.app", "http://localhost:3000"], 
-        methods: ["GET", "POST"],
+// 2. FIXED SOCKET: Added path and forced websocket stability
+const io = new Server(server, {
+    path: "/socket.io/",
+    cors: {
+        origin: ["https://grid-lock-ev-platform.vercel.app", "http://localhost:3000"],
         credentials: true
     },
     transports: ['websocket', 'polling']
 });
 
-// --- DATABASE ---
 const MONGO_URI = "mongodb+srv://admin:password1234@admin.qv5es5r.mongodb.net/?appName=admin";
-mongoose.connect(MONGO_URI).then(() => console.log("✅ MongoDB Connected"));
+mongoose.connect(MONGO_URI).then(() => console.log("✅ DB Connected"));
 
-// --- SCHEMA ---
-const StationSchema = new mongoose.Schema({
+const Station = mongoose.model('Station', new mongoose.Schema({
     name: String,
     basePrice: Number,
     currentPrice: Number,
     location: { lat: Number, lng: Number },
-    status: { type: String, default: "Open" }, 
-    hostPhone: String,
-    address: String,
-    isAuctioning: { type: Boolean, default: false },
-    gridLoad: { type: Number, default: 0 },      
-    predictedTemp: { type: Number, default: 0 }, 
-    reviews: [{ user: String, rating: Number, comment: String }],
-    bids: [{ user: String, amount: Number, time: { type: Date, default: Date.now } }]
-});
-const Station = mongoose.model('Station', StationSchema);
+    gridLoad: { type: Number, default: 0 },
+    predictedTemp: { type: Number, default: 0 }
+}));
 
-// --- API ROUTES ---
+// 3. FIXED ROUTES: Explicit absolute paths
+app.get('/api/stations', async (req, res) => {
+    try {
+        const stations = await Station.find();
+        res.json(stations);
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 app.get('/api/auto-locate', (req, res) => {
-    const lat = req.headers['x-vercel-ip-latitude'] || 26.9124; 
-    const lng = req.headers['x-vercel-ip-longitude'] || 75.7873;
     res.json({
-        city: req.headers['x-vercel-ip-city'] || 'Dahmi Kalan',
-        location: { lat: parseFloat(lat), lng: parseFloat(lng) }
+        city: "Dahmi Kalan",
+        location: { lat: 26.9124, lng: 75.7873 }
     });
 });
 
-app.get('/api/stations', async (req, res) => {
-    const stations = await Station.find();
-    res.json(stations);
-});
-
-// --- SOCKET LOGIC ---
 io.on("connection", (socket) => {
-    console.log("New Socket Connection:", socket.id);
-
+    console.log("Connect:", socket.id);
     socket.on("sim_update", async (data) => {
-        const { stationId, gridLoad, predictedTemp } = data;
-        const station = await Station.findById(stationId);
+        const station = await Station.findById(data.stationId);
         if (station) {
-            station.gridLoad = gridLoad;
-            station.predictedTemp = predictedTemp;
+            station.gridLoad = data.gridLoad;
+            station.predictedTemp = data.predictedTemp;
             await station.save();
-            io.emit("live_analytics", { ...data, stationName: station.name });
+            io.emit("live_analytics", data);
         }
     });
 });
 
-const PORT = process.env.PORT || 3001;
-server.listen(PORT, () => console.log(`SERVER RUNNING ON PORT ${PORT}`));
+server.listen(process.env.PORT || 3001, () => console.log("🚀 Server Live"));

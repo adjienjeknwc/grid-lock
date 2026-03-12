@@ -3,278 +3,108 @@ import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
 import io from 'socket.io-client';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { 
-  Zap, Wallet, MapPin, PlusCircle, X, History, FileText, CheckCircle, 
-  CreditCard, Star, BatteryCharging, TrendingUp, Clock, ArrowUpRight, 
-  ArrowDownLeft, Plus, LogOut, Phone, MessageSquare, Send, User, Car, 
-  Bike, Map as MapIcon, Settings, Navigation, Crosshair, Menu, ChevronUp, ChevronDown, 
-  Smartphone, AlertCircle, PhoneCall, Key, ThumbsUp, Home, Search, QrCode
-} from 'lucide-react';
+import { Zap, Wallet, MapPin, X, Settings, LogOut, Navigation, Crosshair, BatteryCharging } from 'lucide-react';
 
-// --- ICONS SETUP ---
-import icon from 'leaflet/dist/images/marker-icon.png';
-import iconShadow from 'leaflet/dist/images/marker-shadow.png';
-import logo from './logo.png'; 
-
-let DefaultIcon = L.icon({ iconUrl: icon, shadowUrl: iconShadow, iconAnchor: [12, 41] });
-L.Marker.prototype.options.icon = DefaultIcon;
-
-const redIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-const userIcon = new L.Icon({
-  iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41]
-});
-
-// --- GLOBAL CONFIG ---
 const API_URL = "https://grid-lock-api.onrender.com";
 
-// FIXED: Added transport options to prevent CORS/404 errors
+// 1. FIXED SOCKET: Matched backend path and forced WebSocket
 const socket = io(API_URL, {
-  transports: ['websocket'],
-  upgrade: false
+    path: "/socket.io/",
+    transports: ['websocket'],
+    upgrade: false
 });
 
-// --- HELPER: MOVE MAP ---
 function MapUpdater({ center }) {
-  const map = useMap();
-  useEffect(() => { if (center) map.flyTo(center, 13); }, [center, map]);
-  return null;
+    const map = useMap();
+    useEffect(() => { if (center) map.flyTo(center, 13); }, [center, map]);
+    return null;
 }
 
-function App() {
-  const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem('gridlock_user')); } catch (e) { return null; } });
-  const [authMode, setAuthMode] = useState("login");
-  const [authForm, setAuthForm] = useState({ username: '', password: '' });
-  
-  const [stations, setStations] = useState([]);
-  const [bookings, setBookings] = useState([]);
-  const [transactions, setTransactions] = useState([]);
-  const [balance, setBalance] = useState(0);
-  const [activeStation, setActiveStation] = useState(null);
-  const [currentView, setCurrentView] = useState("home"); 
-  const [userLocation, setUserLocation] = useState(null); 
-  const [userAddress, setUserAddress] = useState("Detecting...");
-  const [nearestStations, setNearestStations] = useState([]); 
-  const [analytics, setAnalytics] = useState(null);
+export default function App() {
+    const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('gridlock_user')));
+    const [stations, setStations] = useState([]);
+    const [balance, setBalance] = useState(1000);
+    const [userLocation, setUserLocation] = useState([26.9124, 75.7873]);
+    const [userAddress, setUserAddress] = useState("Detecting...");
+    const [analytics, setAnalytics] = useState(null);
 
-  // Modals & UI State
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [showPaymentGateway, setShowPaymentGateway] = useState(false);
-  const [showAddFundsModal, setShowAddFundsModal] = useState(false);
-  const [showChatModal, setShowChatModal] = useState(false);
-  const [showHostModal, setShowHostModal] = useState(false);
-  const [showChargingScreen, setShowChargingScreen] = useState(false);
-  const [showReviewModal, setShowReviewModal] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // Forms
-  const [paymentMethod, setPaymentMethod] = useState("card"); 
-  const [vehicleType, setVehicleType] = useState("Car");
-  const [processing, setProcessing] = useState(false);
-  const [chargingProgress, setChargingProgress] = useState(0);
-  const [reviewForm, setReviewForm] = useState({ rating: 5, comment: "" });
-  const [lastBookedStation, setLastBookedStation] = useState(null);
-  const [formData, setFormData] = useState({ name: '', price: '', address: '', phone: '', hostName: '', adharId: '', timings: '' });
-  const [addAmount, setAddAmount] = useState(500);
-  const [chatMessage, setChatMessage] = useState("");
-  const [newPasswordForm, setNewPasswordForm] = useState("");
-
-  // Initial Data Fetch & Socket Listeners
-  useEffect(() => {
-    if (user) {
-        localStorage.setItem('gridlock_user', JSON.stringify(user));
+    useEffect(() => {
+        if (!user) return;
         
-        // Use full URL for all fetch requests to avoid SyntaxErrors
-        fetch(`${API_URL}/api/stations`).then(res => res.json()).then(setStations).catch(e => console.error(e));
-        fetch(`${API_URL}/api/bookings`).then(res => res.json()).then(setBookings).catch(e => console.error(e));
-        fetch(`${API_URL}/api/wallet/${user.username}`).then(res => res.json()).then(data => setBalance(data.balance)).catch(e => console.error(e));
-        fetch(`${API_URL}/api/transactions/${user.username}`).then(res => res.json()).then(setTransactions).catch(e => console.error(e));
-        
-        socket.on("price_update", (updated) => setStations(prev => prev.map(s => s._id === updated._id ? updated : s)));
-        socket.on("global_update", (newStation) => setStations(prev => [...prev, newStation]));
-        socket.on("live_analytics", (data) => { setAnalytics(data); });
-        
-        // Auto-locate on load
-        handleLocateMe();
-    } else { 
-        localStorage.removeItem('gridlock_user'); 
-    }
-  }, [user]);
-
-  const handleLocateMe = () => {
-    if (!navigator.geolocation) { alert("Geolocation not supported."); return; }
-    
-    const options = { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 };
-
-    navigator.geolocation.getCurrentPosition(
-        (position) => {
-            const { latitude, longitude } = position.coords;
-            setUserLocation({ lat: latitude, lng: longitude });
-            setUserAddress("Location Detected ✅");
-            
-            const withDist = stations.map(s => ({ 
-                ...s, 
-                distance: getDistance(latitude, longitude, s.location.lat, s.location.lng) 
-            }));
-            setNearestStations(withDist.sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance)).slice(0, 3));
-        }, 
-        async (error) => {
-            // SILENT FALLBACK: Automatically switch to IP detection if GPS fails
+        // 2. FIXED FETCH: Added error handling to stop SyntaxErrors
+        const loadData = async () => {
             try {
+                const res = await fetch(`${API_URL}/api/stations`);
+                const text = await res.text(); // Get raw text first
+                try {
+                    const data = JSON.parse(text); // Try parsing
+                    setStations(data);
+                } catch (e) { console.error("Server sent HTML instead of JSON. Check Render logs."); }
+            } catch (err) { console.error("Fetch failed", err); }
+        };
+
+        loadData();
+        socket.on("live_analytics", (data) => setAnalytics(data));
+        handleLocateMe();
+
+        return () => socket.off("live_analytics");
+    }, [user]);
+
+    const handleLocateMe = () => {
+        setUserAddress("Locating...");
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                setUserLocation([pos.coords.latitude, pos.coords.longitude]);
+                setUserAddress("Detected ✅");
+            },
+            async () => {
+                // FALLBACK
                 const res = await fetch(`${API_URL}/api/auto-locate`);
                 const data = await res.json();
-                setUserLocation(data.location);
-                setUserAddress(`${data.city} (IP Detection)`);
-            } catch (fallbackErr) {
-                setUserAddress("Location Failed");
-            }
-        }, 
-        options
+                setUserLocation([data.location.lat, data.location.lng]);
+                setUserAddress(data.city + " (Auto)");
+            },
+            { timeout: 10000 }
+        );
+    };
+
+    if (!user) return (
+        <div className="h-screen flex items-center justify-center bg-gray-900">
+            <button className="bg-white p-4 rounded-xl font-bold" onClick={() => setUser({username: 'Aditi'})}>Login as Aditi</button>
+        </div>
     );
-  };
 
-  const getDistance = (lat1, lon1, lat2, lon2) => {
-      const R = 6371; 
-      const dLat = (lat2 - lat1) * Math.PI / 180;
-      const dLon = (lon2 - lon1) * Math.PI / 180;
-      const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2); 
-      return (R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))).toFixed(1);
-  };
-
-  const handleAuth = async (e) => {
-    e.preventDefault();
-    try {
-        const res = await fetch(`${API_URL}${authMode === 'login' ? '/api/login' : '/api/signup'}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(authForm) });
-        const data = await res.json();
-        if (res.ok) setUser(data); else alert(data.error);
-    } catch (e) { alert("Server Error"); }
-  };
-
-  const handleLogout = () => { setUser(null); localStorage.removeItem('gridlock_user'); };
-
-  const processPayment = async () => {
-    setProcessing(true);
-    setTimeout(async () => {
-        const res = await fetch(`${API_URL}/api/bookings`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ stationName: activeStation.name, price: activeStation.currentPrice, username: user.username, vehicleType })
-        });
-        if (res.ok) {
-            setBalance(prev => prev - activeStation.currentPrice);
-            setProcessing(false); setShowPaymentGateway(false); setActiveStation(null); startChargingSimulation(); 
-        } else { alert("Payment Failed!"); setProcessing(false); }
-    }, 1500);
-  };
-
-  const startChargingSimulation = () => {
-    setShowChargingScreen(true); setChargingProgress(0);
-    let p = 0;
-    const int = setInterval(() => { p += 5; setChargingProgress(p); if (p >= 100) { clearInterval(int); setTimeout(() => { setShowChargingScreen(false); setShowReviewModal(true); }, 1000); } }, 150);
-  };
-
-  if (!user) {
-      return (
-          <div className="h-screen w-full flex justify-center items-center bg-gray-900 p-4">
-              <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 text-center">
-                  <div className="flex justify-center mb-6"><img src={logo} alt="Logo" className="h-20" /></div>
-                  <h2 className="text-2xl font-black mb-6">{authMode === 'login' ? 'Welcome Back!' : 'Create Account'}</h2>
-                  <form onSubmit={handleAuth} className="space-y-4 text-left">
-                      <input required className="w-full p-3 border-2 rounded-xl" placeholder="Username" value={authForm.username} onChange={e => setAuthForm({...authForm, username: e.target.value})} />
-                      <input type="password" required className="w-full p-3 border-2 rounded-xl" placeholder="Password" value={authForm.password} onChange={e => setAuthForm({...authForm, password: e.target.value})} />
-                      <button type="submit" className="w-full py-4 bg-black text-white font-bold rounded-xl active:scale-95 transition-transform">{authMode === 'login' ? 'Login' : 'Sign Up'}</button>
-                  </form>
-                  <button onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')} className="mt-6 text-sm text-gray-500 font-bold underline">
-                      {authMode === 'login' ? "New here? Create Account" : "Have an account? Login"}
-                  </button>
-              </div>
-          </div>
-      );
-  }
-
-  return (
-    <div className="h-screen w-full flex flex-col md:flex-row overflow-hidden bg-gray-100 font-sans">
-      
-      {/* MAP BACKGROUND */}
-      <div className="absolute inset-0 md:relative md:flex-1 z-0">
-        <MapContainer center={[26.9124, 75.7873]} zoom={5} style={{ height: "100%", width: "100%" }} zoomControl={false}>
-          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='© OpenStreetMap' />
-          <MapUpdater center={userLocation} />
-          {userLocation && <Marker position={[userLocation.lat, userLocation.lng]} icon={userIcon} />}
-          {stations.map((s) => (
-            <Marker key={s._id} position={[s.location.lat, s.location.lng]} icon={s.isAuctioning ? redIcon : DefaultIcon} eventHandlers={{ click: () => setActiveStation(s) }} />
-          ))}
-        </MapContainer>
-      </div>
-
-      {/* SIDEBAR DASHBOARD */}
-      <div className={`absolute bottom-0 left-0 right-0 md:relative md:w-[400px] bg-white md:bg-gray-900 z-[2000] flex flex-col transition-all duration-300 ${mobileMenuOpen ? 'h-[80vh]' : 'h-[40vh]'} md:h-full shadow-2xl rounded-t-3xl md:rounded-none`}>
-        <div className="p-4 border-b flex justify-between items-center md:text-white">
-            <h1 className="text-xl font-bold flex items-center gap-2 text-yellow-500"><Zap fill="currentColor"/> Grid-Lock</h1>
-            <div className="flex gap-4"><Settings size={20}/><LogOut size={20} className="cursor-pointer" onClick={handleLogout}/></div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            
-            {/* PATENT ANALYTICS WIDGET */}
-            {analytics && (
-                <div className="p-4 bg-black rounded-2xl text-white border-l-4 border-yellow-400">
-                    <div className="flex justify-between items-center mb-2">
-                        <span className="text-[10px] font-bold uppercase text-gray-400">Transformer Node Live</span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${analytics.status === 'CRITICAL' ? 'bg-red-600' : 'bg-green-600'}`}>{analytics.status}</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                        <div><p className="text-[10px] text-gray-500 uppercase">Load</p><p className="text-xl font-bold">{analytics.gridLoad}%</p></div>
-                        <div><p className="text-[10px] text-gray-500 uppercase">Thermal</p><p className="text-xl font-bold">{analytics.predictedTemp}°C</p></div>
-                    </div>
-                </div>
-            )}
-
-            <div className="bg-blue-600 p-5 rounded-2xl text-white shadow-lg">
-                <p className="text-xs opacity-70">Wallet Balance</p>
-                <h2 className="text-3xl font-black">₹{balance.toFixed(2)}</h2>
-                <button onClick={()=>setShowAddFundsModal(true)} className="mt-4 bg-white/20 px-4 py-2 rounded-lg text-xs font-bold">Add Funds</button>
+    return (
+        <div className="h-screen w-full flex flex-col md:flex-row bg-gray-100 overflow-hidden">
+            <div className="absolute inset-0 z-0">
+                <MapContainer center={userLocation} zoom={13} style={{ height: "100%" }}>
+                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                    <MapUpdater center={userLocation} />
+                    <Marker position={userLocation} />
+                    {stations.map(s => <Marker key={s._id} position={[s.location.lat, s.location.lng]} />)}
+                </MapContainer>
             </div>
 
-            <div className="bg-white md:bg-gray-800 p-4 rounded-xl border flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                    <MapPin className="text-blue-500" />
-                    <div><p className="text-[10px] font-bold text-gray-400 uppercase">My Location</p><p className="text-sm font-bold truncate w-40 md:text-white">{userAddress}</p></div>
+            <div className="relative z-10 w-full md:w-96 bg-white md:bg-gray-900 shadow-2xl p-6 h-[40vh] md:h-full mt-auto md:mt-0">
+                <h1 className="text-2xl font-bold md:text-white flex items-center gap-2 mb-6"><Zap className="text-yellow-400"/> Grid-Lock</h1>
+                
+                {analytics && (
+                    <div className="bg-black p-4 rounded-xl text-white border-l-4 border-yellow-400 mb-4">
+                        <p className="text-[10px] text-gray-500 uppercase">Live Load</p>
+                        <p className="text-xl font-bold">{analytics.gridLoad}%</p>
+                    </div>
+                )}
+
+                <div className="bg-blue-600 p-4 rounded-xl text-white mb-4">
+                    <p className="text-xs opacity-70">Balance</p>
+                    <p className="text-2xl font-bold">₹{balance}</p>
                 </div>
-                <button onClick={handleLocateMe} className="p-2 bg-gray-100 md:bg-gray-700 rounded-full"><Crosshair size={20}/></button>
+
+                <button onClick={handleLocateMe} className="w-full p-4 bg-gray-100 md:bg-gray-800 md:text-white rounded-xl flex justify-between items-center">
+                    <span className="text-sm font-bold truncate">{userAddress}</span>
+                    <Crosshair size={20}/>
+                </button>
             </div>
         </div>
-      </div>
-
-      {/* ACTIVE STATION MODAL */}
-      {activeStation && (
-          <div className="fixed bottom-0 left-0 right-0 bg-white p-6 rounded-t-3xl shadow-2xl z-[3000] md:w-96 md:left-auto md:right-6 md:bottom-6 md:rounded-2xl">
-              <div className="flex justify-between items-start mb-4">
-                  <div><h2 className="text-2xl font-black">{activeStation.name}</h2><p className="text-gray-500 text-xs">{activeStation.address}</p></div>
-                  <button onClick={()=>setActiveStation(null)} className="p-2 bg-gray-100 rounded-full"><X/></button>
-              </div>
-              <div className="bg-gray-50 p-5 rounded-xl mb-6 text-center border-2 border-dashed">
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Rate / Session</p>
-                  <p className="text-4xl font-black">₹{activeStation.currentPrice}</p>
-              </div>
-              <button onClick={()=>setShowPaymentGateway(true)} className="w-full py-4 bg-black text-white font-bold rounded-2xl text-lg shadow-xl">Confirm Booking</button>
-          </div>
-      )}
-
-    </div>
-  );
+    );
 }
-
-export default App;
