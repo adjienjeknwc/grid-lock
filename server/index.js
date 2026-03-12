@@ -1,16 +1,3 @@
-import App from './App';
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import App from './App'; // <--- Ensure 'App' is capitalized if your file is App.js
-import './index.css';
-
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-);
-
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -18,17 +5,33 @@ const { Server } = require('socket.io');
 const http = require('http');
 
 const app = express();
-app.use(cors());
+
+// UPDATED CORS FOR VERCEL
+app.use(cors({
+    origin: ["https://grid-lock-ev-platform.vercel.app", "http://localhost:3000"],
+    methods: ["GET", "POST"],
+    credentials: true
+}));
+
 app.use(express.json());
 
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: "*", methods: ["GET", "POST"] } });
+
+// FIXED SOCKET CONFIGURATION
+const io = new Server(server, { 
+    cors: { 
+        origin: ["https://grid-lock-ev-platform.vercel.app", "http://localhost:3000"], 
+        methods: ["GET", "POST"],
+        credentials: true
+    },
+    transports: ['websocket', 'polling']
+});
 
 // --- DATABASE ---
 const MONGO_URI = "mongodb+srv://admin:password1234@admin.qv5es5r.mongodb.net/?appName=admin";
 mongoose.connect(MONGO_URI).then(() => console.log("✅ MongoDB Connected"));
 
-// --- SCHEMA (Synced with Seed) ---
+// --- SCHEMA ---
 const StationSchema = new mongoose.Schema({
     name: String,
     basePrice: Number,
@@ -46,8 +49,6 @@ const StationSchema = new mongoose.Schema({
 const Station = mongoose.model('Station', StationSchema);
 
 // --- API ROUTES ---
-
-// GPS FIX: IP-Based Fallback for Vercel
 app.get('/api/auto-locate', (req, res) => {
     const lat = req.headers['x-vercel-ip-latitude'] || 26.9124; 
     const lng = req.headers['x-vercel-ip-longitude'] || 75.7873;
@@ -62,10 +63,12 @@ app.get('/api/stations', async (req, res) => {
     res.json(stations);
 });
 
-// --- SOCKET LOGIC (The Patent Brain) ---
+// --- SOCKET LOGIC ---
 io.on("connection", (socket) => {
+    console.log("New Socket Connection:", socket.id);
+
     socket.on("sim_update", async (data) => {
-        const { stationId, gridLoad, predictedTemp, status } = data;
+        const { stationId, gridLoad, predictedTemp } = data;
         const station = await Station.findById(stationId);
         if (station) {
             station.gridLoad = gridLoad;
