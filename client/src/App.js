@@ -5,10 +5,10 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Zap } from 'lucide-react';
 
-// FIX: Manually setting the marker icon to prevent the build-time image-loader hang
-const DefaultIcon = L.icon({
-  iconUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-icon.png',
-  shadowUrl: 'https://unpkg.com/leaflet@1.7.1/dist/images/marker-shadow.png',
+// Use CDN links for icons to save build memory
+const icon = L.icon({
+  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
   iconAnchor: [12, 41]
 });
 
@@ -18,50 +18,34 @@ const socket = io(API_URL, { path: "/socket.io/", transports: ['websocket'] });
 export default function App() {
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('gridlock_user')));
   const [stations, setStations] = useState([]);
-  const [analytics, setAnalytics] = useState(null);
 
   useEffect(() => {
     if (!user) return;
-    fetch(`${API_URL}/api/stations`)
-      .then(res => res.json())
-      .then(setStations)
-      .catch(() => console.log("Backend connecting..."));
-
-    socket.on("live_analytics", (data) => setAnalytics(data));
-    return () => socket.off("live_analytics");
+    fetch(`${API_URL}/api/stations`).then(res => res.json()).then(setStations).catch(e => console.log(e));
+    return () => socket.disconnect();
   }, [user]);
 
   if (!user) return (
-    <div className="h-screen flex items-center justify-center bg-black">
-      <button 
-        className="bg-yellow-400 p-6 rounded-2xl font-black text-2xl"
-        onClick={() => {
-          const u = { username: 'Aditi' };
-          setUser(u);
-          localStorage.setItem('gridlock_user', JSON.stringify(u));
-        }}
-      >
-        START GRID-LOCK
+    <div className="h-screen flex items-center justify-center bg-black text-white">
+      <button className="bg-yellow-400 text-black px-10 py-5 rounded-full font-bold" onClick={() => setUser({username: 'Aditi'})}>
+        LOGIN
       </button>
     </div>
   );
 
   return (
     <div className="h-screen w-full flex flex-col">
-      <div className="flex-1 relative">
-        <MapContainer center={[26.9124, 75.7873]} zoom={13} style={{ height: "100%", width: "100%" }}>
+      <div className="bg-gray-900 p-4 text-white flex justify-between items-center">
+        <h1 className="text-xl font-bold flex items-center gap-2 italic"><Zap className="text-yellow-400" fill="currentColor"/> GRID-LOCK</h1>
+        <p className="text-sm">Wallet: ₹1000.00</p>
+      </div>
+      <div className="flex-1">
+        <MapContainer center={[26.9124, 75.7873]} zoom={13} style={{ height: "100%" }}>
           <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
           {stations.map(s => (
-            <Marker key={s._id} position={[s.location.lat, s.location.lng]} icon={DefaultIcon} />
+            <Marker key={s._id} position={[s.location.lat, s.location.lng]} icon={icon} />
           ))}
         </MapContainer>
-        <div className="absolute top-4 left-4 z-[1000] bg-white p-4 rounded-xl shadow-lg border-2 border-yellow-400">
-          <h1 className="text-xl font-bold flex items-center gap-2"><Zap size={20} fill="currentColor"/> Grid-Lock</h1>
-        </div>
-      </div>
-      <div className="bg-gray-900 p-6 text-white flex justify-between">
-        <p className="font-bold">Wallet: ₹1000.00</p>
-        {analytics && <p className="text-yellow-400">Node Load: {analytics.gridLoad}%</p>}
       </div>
     </div>
   );
