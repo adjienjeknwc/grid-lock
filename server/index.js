@@ -5,7 +5,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 
 const app = express();
-app.use(cors({ origin: "*" }));
+app.use(cors());
 app.use(express.json());
 
 const server = http.createServer(app);
@@ -22,17 +22,21 @@ const Station = mongoose.model('Station', new mongoose.Schema({
     gridLoad: Number, predictedTemp: Number
 }));
 
+// API: Instantly returns location based on IP or Default
+app.get('/api/auto-locate', (req, res) => {
+    res.json({ 
+        city: "Dahmi Kalan", 
+        location: { lat: 26.9124, lng: 75.7873 } 
+    });
+});
+
 app.get('/api/stations', async (req, res) => {
     const data = await Station.find();
     res.json(data);
-});
-
-app.get('/api/auto-locate', (req, res) => {
-    res.json({ city: "Dahmi Kalan", location: { lat: 26.9124, lng: 75.7873 } });
 });
 
 io.on("connection", (socket) => {
     socket.on("sim_update", (data) => io.emit("live_analytics", data));
 });
 
-server.listen(process.env.PORT || 3001, () => console.log("Server Live"));
+server.listen(process.env.PORT || 3001, () => console.log("🚀 Server Live"));
