@@ -30,6 +30,18 @@ app.get('/api/auto-locate', (req, res) => {
     });
 });
 
+
+// Add this near your other API routes
+app.post('/api/stations/register', async (req, res) => {
+    try {
+      const { ownerName, locationName, chargerType } = req.body;
+      // For now, we log it. Later, you can save it to your 'Station' model.
+      console.log("New Station Registration:", { ownerName, locationName, chargerType });
+      res.status(201).json({ message: "Registration successful" });
+    } catch (error) {
+      res.status(500).json({ error: "Server error during registration" });
+    }
+  });
 app.get('/api/stations', async (req, res) => {
     const data = await Station.find();
     res.json(data);
