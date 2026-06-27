@@ -1,4 +1,5 @@
 # ⚡ Grid-Lock: EV Charging Platform
+vercel link - https://grid-lock-vert.vercel.app
 
 A full-stack MERN application that connects EV drivers with home charging station hosts. Users can locate stations via GPS, book slots, pay via wallet, and leave reviews.
 
